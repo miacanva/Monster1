@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MonsterX - Real Fixtures & Team Form (EAT)</title>
+  <title>MonsterX - Predictions, Tables & Form (EAT)</title>
   <style>
     :root {
       --navy: #111827;
@@ -65,7 +65,8 @@
 
     .date-display { background: #e4e7ec; border-radius: 20px; padding: 7px 10px; font-size: 12px; font-weight: 600; color: #333; }
 
-    .motd-card { margin: 8px 12px 16px; background: white; border-radius: 16px; border: 2px solid var(--navy); overflow: hidden; }
+    .motd-card { margin: 8px 12px 16px; background: white; border-radius: 16px; border: 2px solid var(--navy); overflow: hidden; cursor: pointer; transition: transform 0.15s; }
+    .motd-card:active { transform: scale(0.98); }
     .motd-header { background: linear-gradient(90deg, #7c3aed, #ec4899); color: white; text-align: center; padding: 10px; font-weight: 800; font-size: 14px; }
 
     .match-body { padding: 14px 12px; }
@@ -90,31 +91,96 @@
 
     .score-box { background: #e5e7eb; padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 14px; color: #222; margin: 0 6px; white-space: nowrap; }
 
-    .bottom-grid { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; }
-    .odds-box { background: white; border: 1px solid #e5e7eb; border-radius: 10px; display: flex; justify-content: space-around; padding: 8px 4px; text-align: center; }
-    .odd-item small { display: block; color: #777; font-size: 11px; margin-bottom: 2px; }
-    .odd-item strong { font-size: 13px; color: #111; }
-
-    .pred-box { background: #111827; color: white; border-radius: 10px; padding: 8px 6px; display: flex; justify-content: space-around; text-align: center; border: 2px solid #a78bfa; }
+    .pred-box { background: #111827; color: white; border-radius: 10px; padding: 10px 6px; display: flex; justify-content: space-around; text-align: center; border: 2px solid #a78bfa; width: 100%; }
     .pred-item small { display: block; color: #9ca3af; font-size: 10px; margin-bottom: 2px; }
-    .pred-item strong { font-size: 13px; color: #fff; }
+    .pred-item strong { font-size: 14px; color: #fff; }
 
     .section-title { text-align: center; font-size: 19px; font-weight: 800; color: #111; margin: 18px 12px 14px; }
     .league-group { background: #e5e7eb; margin: 0 12px 14px; border-radius: 14px; padding: 12px; }
     .league-header { text-align: center; color: #555; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
-    .match-card { background: white; border-radius: 12px; padding: 12px 10px; margin-bottom: 10px; }
+    .match-card { background: white; border-radius: 12px; padding: 12px 10px; margin-bottom: 10px; cursor: pointer; transition: transform 0.15s; }
+    .match-card:active { transform: scale(0.98); }
     .match-card:last-child { margin-bottom: 0; }
     .card-time { text-align: center; font-size: 11px; font-weight: 700; color: #7c3aed; margin-bottom: 8px; }
 
-    .sub-labels { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; text-align: center; font-size: 11px; font-weight: 700; color: #777; margin-bottom: 6px; }
-    .odds-box.light { background: #f9fafb; }
+    .pred-label { text-align: center; font-size: 11px; font-weight: 700; color: #777; margin: 8px 0 4px; }
     .pred-box.light { background: #f5f3ff; border: 1px solid #ddd6fe; }
     .pred-box.light small { color: #7c3aed; }
     .pred-box.light strong { color: #4c1d95; }
 
     .api-status { margin: 0 12px 10px; padding: 8px 12px; border-radius: 8px; font-size: 12px; background: #ede9fe; color: #4c1d95; text-align: center; }
-    .bottom-nav { position: fixed; bottom: 0; width: 100%; max-width: 480px; background: #111827; color: #ccc; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+    .bottom-nav { position: fixed; bottom: 0; width: 100%; max-width: 480px; background: #111827; color: #ccc; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; z-index: 100; }
     .bottom-nav a { color: #a78bfa; text-decoration: none; font-weight: 700; }
+
+    /* DETAILS MODAL OVERLAY */
+    .details-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      display: none; justify-content: center; align-items: flex-end;
+      z-index: 999;
+    }
+    .details-overlay.open { display: flex; }
+
+    .details-sheet {
+      width: 100%; max-width: 480px; height: 90vh; background: var(--bg);
+      border-radius: 20px 20px 0 0; overflow-y: auto; padding-bottom: 40px;
+      animation: slideUp 0.25s ease-out;
+    }
+    @keyframes slideUp {
+      from { transform: translateY(100%); }
+      to { transform: translateY(0); }
+    }
+
+    .details-top-bar {
+      background: var(--navy); color: white; padding: 12px 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      position: sticky; top: 0; z-index: 10;
+    }
+    .back-btn {
+      background: rgba(255,255,255,0.15); border: none; color: white;
+      padding: 6px 12px; border-radius: 16px; font-weight: 700; cursor: pointer;
+    }
+
+    .details-section {
+      background: white; margin: 12px; border-radius: 14px;
+      padding: 14px 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+    }
+    .details-section h3 {
+      font-size: 14px; font-weight: 800; color: #111; margin-bottom: 10px;
+      border-left: 4px solid var(--brand); padding-left: 8px;
+    }
+
+    /* Form Breakdown */
+    .form-compare {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: center;
+    }
+    .form-box {
+      background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 6px;
+    }
+    .form-box .f-name { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+    .momentum-bar {
+      height: 8px; background: #e5e7eb; border-radius: 4px; overflow: hidden; margin-top: 8px;
+    }
+    .momentum-fill { height: 100%; background: var(--green); }
+
+    /* League Table */
+    .table-wrap { overflow-x: auto; }
+    table.league-table {
+      width: 100%; border-collapse: collapse; font-size: 12px;
+    }
+    .league-table th {
+      text-align: left; padding: 6px 4px; color: #666; border-bottom: 1px solid #e5e7eb;
+      font-size: 11px;
+    }
+    .league-table td {
+      padding: 7px 4px; border-bottom: 1px solid #f3f4f6;
+    }
+    .league-table tr.highlight-home { background: #ede9fe; font-weight: 800; }
+    .league-table tr.highlight-away { background: #fce7f3; font-weight: 800; }
+
+    .click-hint {
+      text-align: center; font-size: 11px; color: #7c3aed;
+      margin-top: 8px; font-weight: 600;
+    }
   </style>
 </head>
 <body>
@@ -153,18 +219,28 @@
     </div>
   </div>
 
+  <!-- MATCH DETAILS OVERLAY -->
+  <div id="details-overlay" class="details-overlay">
+    <div class="details-sheet">
+      <div class="details-top-bar">
+        <button class="back-btn" onclick="closeDetails()">← Back</button>
+        <strong id="details-title" style="font-size:14px;">Match Details</strong>
+        <span></span>
+      </div>
+      <div id="details-content"></div>
+    </div>
+  </div>
+
   <script>
-    // ==========================================
-    // 1. API-FOOTBALL v3 CONFIG
-    // ==========================================
     const API_HOST = "https://v3.football.api-sports.io";
     const API_KEY = "9a67298858604934f4d4a493d68c9f51";
 
     let currentDate = new Date();
     let selectedTab = 'today';
+    const CACHE_PREFIX = "monsterx_v3_";
 
-    // Cache to save API quota
-    const CACHE_PREFIX = "monsterx_cache_";
+    // Store loaded match data in memory for details view
+    let loadedMatches = [];
 
     function getEATDateString(date) {
       const eat = new Date(date.getTime() + (3 * 60 * 60 * 1000));
@@ -203,7 +279,7 @@
     }
 
     // ==========================================
-    // REAL TEAM FORM FETCHER (last 5 matches)
+    // REAL TEAM FORM
     // ==========================================
     async function getTeamForm(teamId) {
       const cacheKey = `${CACHE_PREFIX}form_${teamId}_${getEATDateString(currentDate)}`;
@@ -215,14 +291,12 @@
       try {
         const url = `${API_HOST}/fixtures?team=${teamId}&last=5&timezone=Africa/Dar_es_Salaam`;
         const res = await fetch(url, {
-          method: 'GET',
           headers: { 'x-apisports-key': API_KEY }
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         const fixtures = json.response || [];
 
-        // Determine W / D / L from team's perspective
         const form = fixtures.map(f => {
           const homeId = f.teams.home.id;
           const homeGoals = f.goals.home;
@@ -240,13 +314,38 @@
           }
         }).filter(Boolean);
 
-        // Reverse so oldest -> newest or keep newest first; we'll reverse to show chronological
         const ordered = form.reverse().slice(-5);
-
         localStorage.setItem(cacheKey, JSON.stringify(ordered));
         return ordered;
       } catch (err) {
-        console.error("Form fetch error for team", teamId, err);
+        console.error("Form fetch error:", teamId, err);
+        return [];
+      }
+    }
+
+    // ==========================================
+    // REAL LEAGUE STANDINGS
+    // ==========================================
+    async function getLeagueStandings(leagueId, season) {
+      const cacheKey = `${CACHE_PREFIX}standings_${leagueId}_${season}`;
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        try { return JSON.parse(cached); } catch (e) {}
+      }
+
+      try {
+        const url = `${API_HOST}/standings?league=${leagueId}&season=${season}`;
+        const res = await fetch(url, {
+          headers: { 'x-apisports-key': API_KEY }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+
+        const standingsArray = json.response?.[0]?.league?.standings?.[0] || [];
+        localStorage.setItem(cacheKey, JSON.stringify(standingsArray));
+        return standingsArray;
+      } catch (err) {
+        console.error("Standings fetch error:", leagueId, err);
         return [];
       }
     }
@@ -258,12 +357,15 @@
       return formArray.map(item => `<span class="form-dot form-${item}">${item}</span>`).join('');
     }
 
-    // ==========================================
-    // PREDICTION ENGINE (based on form + odds)
-    // ==========================================
-    function generatePrediction(homeForm, awayForm, homeOdd, awayOdd) {
+    function calculateMomentum(formArray) {
+      if (!formArray || !formArray.length) return 50;
+      const pts = formArray.reduce((acc, v) => acc + (v === 'W' ? 3 : v === 'D' ? 1 : 0), 0);
+      return Math.round((pts / (formArray.length * 3)) * 100);
+    }
+
+    function generatePrediction(homeForm, awayForm) {
       const countPts = (arr) => arr.reduce((acc, v) => acc + (v === 'W' ? 3 : v === 'D' ? 1 : 0), 0);
-      const hPts = countPts(homeForm) + 2; // slight home advantage
+      const hPts = countPts(homeForm) + 2;
       const aPts = countPts(awayForm);
 
       let x2 = "X";
@@ -293,12 +395,12 @@
       return "VS";
     }
 
-    function renderMotdCard(f, homeForm, awayForm) {
-      const pred = generatePrediction(homeForm, awayForm, f.odds?.home, f.odds?.away);
+    function renderMotdCard(f, homeForm, awayForm, index) {
+      const pred = generatePrediction(homeForm, awayForm);
       const kickoff = formatEATTime(f.fixture.date);
 
       return `
-        <div class="motd-card">
+        <div class="motd-card" onclick="openDetails(${index})">
           <div class="motd-header">MATCH OF THE DAY 🔥</div>
           <div class="match-body">
             <div class="league-title">${f.league.country}: ${f.league.name}</div>
@@ -316,29 +418,24 @@
                 <div class="form-row">${renderForm(awayForm)}</div>
               </div>
             </div>
-            <div class="bottom-grid">
-              <div class="odds-box">
-                <div class="odd-item"><small>1</small><strong>${f.odds?.home ?? "2.00"}</strong></div>
-                <div class="odd-item"><small>X</small><strong>${f.odds?.draw ?? "3.20"}</strong></div>
-                <div class="odd-item"><small>2</small><strong>${f.odds?.away ?? "3.50"}</strong></div>
-              </div>
-              <div class="pred-box">
-                <div class="pred-item"><small>1X2</small><strong>${pred.x2}</strong></div>
-                <div class="pred-item"><small>Goals</small><strong>${pred.goals}</strong></div>
-                <div class="pred-item"><small>Scores</small><strong>${pred.score}</strong></div>
-              </div>
+            <div class="pred-label">PREDICTIONS (Tap for Table & Form)</div>
+            <div class="pred-box">
+              <div class="pred-item"><small>1X2</small><strong>${pred.x2}</strong></div>
+              <div class="pred-item"><small>Goals</small><strong>${pred.goals}</strong></div>
+              <div class="pred-item"><small>Scores</small><strong>${pred.score}</strong></div>
             </div>
+            <div class="click-hint">👆 Tap card to view League Table & Winning Form</div>
           </div>
         </div>
       `;
     }
 
-    function renderMatchCard(f, homeForm, awayForm) {
-      const pred = generatePrediction(homeForm, awayForm, f.odds?.home, f.odds?.away);
+    function renderMatchCard(f, homeForm, awayForm, index) {
+      const pred = generatePrediction(homeForm, awayForm);
       const kickoff = formatEATTime(f.fixture.date);
 
       return `
-        <div class="match-card">
+        <div class="match-card" onclick="openDetails(${index})">
           <div class="league-header">${f.league.country}: ${f.league.name}</div>
           <div class="card-time">${kickoff}</div>
           <div class="teams-row">
@@ -352,24 +449,125 @@
               <div class="form-row">${renderForm(awayForm)}</div>
             </div>
           </div>
-          <div class="sub-labels">
-            <div>ODDS</div>
-            <div>PREDICTIONS</div>
-          </div>
-          <div class="bottom-grid">
-            <div class="odds-box light">
-              <div class="odd-item"><small>1</small><strong>${f.odds?.home ?? "2.00"}</strong></div>
-              <div class="odd-item"><small>X</small><strong>${f.odds?.draw ?? "3.20"}</strong></div>
-              <div class="odd-item"><small>2</small><strong>${f.odds?.away ?? "3.50"}</strong></div>
-            </div>
-            <div class="pred-box light">
-              <div class="pred-item"><small>1X2</small><strong>${pred.x2}</strong></div>
-              <div class="pred-item"><small>Goals</small><strong>${pred.goals}</strong></div>
-              <div class="pred-item"><small>Scores</small><strong>${pred.score}</strong></div>
-            </div>
+          <div class="pred-label">PREDICTIONS</div>
+          <div class="pred-box light">
+            <div class="pred-item"><small>1X2</small><strong>${pred.x2}</strong></div>
+            <div class="pred-item"><small>Goals</small><strong>${pred.goals}</strong></div>
+            <div class="pred-item"><small>Scores</small><strong>${pred.score}</strong></div>
           </div>
         </div>
       `;
+    }
+
+    // ==========================================
+    // OPEN DETAILS VIEW (League Table + Form)
+    // ==========================================
+    async function openDetails(index) {
+      const item = loadedMatches[index];
+      if (!item) return;
+
+      const { f, homeForm, awayForm } = item;
+      const overlay = document.getElementById('details-overlay');
+      const content = document.getElementById('details-content');
+      const title = document.getElementById('details-title');
+
+      title.textContent = `${f.teams.home.name} vs ${f.teams.away.name}`;
+      overlay.classList.add('open');
+
+      const hMom = calculateMomentum(homeForm);
+      const aMom = calculateMomentum(awayForm);
+      const pred = generatePrediction(homeForm, awayForm);
+
+      content.innerHTML = `
+        <div class="details-section">
+          <h3>Match Info</h3>
+          <div style="font-size:13px; color:#333; line-height:1.6;">
+            <strong>League:</strong> ${f.league.country} - ${f.league.name}<br>
+            <strong>Kickoff:</strong> ${formatEATTime(f.fixture.date)}<br>
+            <strong>Venue:</strong> ${f.fixture.venue?.name || 'TBD'}, ${f.fixture.venue?.city || ''}<br>
+            <strong>Prediction:</strong> ${pred.x2} | Goals: ${pred.goals} | Score: ${pred.score}
+          </div>
+        </div>
+
+        <div class="details-section">
+          <h3>Winning Form & Momentum (Last 5)</h3>
+          <div class="form-compare">
+            <div class="form-box">
+              <div class="f-name">${f.teams.home.name}</div>
+              <div class="form-row" style="justify-content:center;">${renderForm(homeForm)}</div>
+              <div style="font-size:11px;margin-top:6px;color:#555;">Momentum: <strong>${hMom}%</strong></div>
+              <div class="momentum-bar"><div class="momentum-fill" style="width:${hMom}%;"></div></div>
+            </div>
+            <div class="form-box">
+              <div class="f-name">${f.teams.away.name}</div>
+              <div class="form-row" style="justify-content:center;">${renderForm(awayForm)}</div>
+              <div style="font-size:11px;margin-top:6px;color:#555;">Momentum: <strong>${aMom}%</strong></div>
+              <div class="momentum-bar"><div class="momentum-fill" style="width:${aMom}%; background:${aMom > hMom ? 'var(--green)' : 'var(--orange)'};"></div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="details-section" id="standings-section">
+          <h3>League Table (${f.league.name})</h3>
+          <div id="standings-body" style="text-align:center;color:#777;font-size:13px;padding:12px;">
+            Loading league table...
+          </div>
+        </div>
+      `;
+
+      // Fetch standings for this league & season
+      const season = f.league.season || new Date().getFullYear();
+      const standings = await getLeagueStandings(f.league.id, season);
+      const body = document.getElementById('standings-body');
+
+      if (!standings || standings.length === 0) {
+        body.innerHTML = `<span style="color:#991b1b;">League table not available for this competition/season on free plan.</span>`;
+        return;
+      }
+
+      let tableHtml = `
+        <div class="table-wrap">
+          <table class="league-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Team</th>
+                <th>MP</th>
+                <th>W</th>
+                <th>D</th>
+                <th>L</th>
+                <th>GD</th>
+                <th>Pts</th>
+              </tr>
+            </thead>
+            <tbody>
+      `;
+
+      standings.forEach(row => {
+        const isHome = row.team.id === f.teams.home.id;
+        const isAway = row.team.id === f.teams.away.id;
+        const rowClass = isHome ? 'highlight-home' : (isAway ? 'highlight-away' : '');
+
+        tableHtml += `
+          <tr class="${rowClass}">
+            <td>${row.rank}</td>
+            <td>${row.team.name}</td>
+            <td>${row.all.played}</td>
+            <td>${row.all.win}</td>
+            <td>${row.all.draw}</td>
+            <td>${row.all.lose}</td>
+            <td>${row.goalsDiff > 0 ? '+' : ''}${row.goalsDiff}</td>
+            <td><strong>${row.points}</strong></td>
+          </tr>
+        `;
+      });
+
+      tableHtml += `</tbody></table></div>`;
+      body.innerHTML = tableHtml;
+    }
+
+    function closeDetails() {
+      document.getElementById('details-overlay').classList.remove('open');
     }
 
     async function fetchFixtures() {
@@ -380,23 +578,18 @@
       statusEl.style.color = "#4c1d95";
 
       const dateStr = getEATDateString(currentDate);
-
-      // Check fixture cache
       const fixtureCacheKey = `${CACHE_PREFIX}fixtures_${dateStr}`;
       let fixtures = null;
+
       const cachedFixtures = localStorage.getItem(fixtureCacheKey);
       if (cachedFixtures) {
-        try {
-          fixtures = JSON.parse(cachedFixtures);
-          statusEl.textContent = `⚡ Loaded ${fixtures.length} fixtures from cache`;
-        } catch (e) {}
+        try { fixtures = JSON.parse(cachedFixtures); } catch (e) {}
       }
 
       if (!fixtures) {
         try {
           const url = `${API_HOST}/fixtures?date=${dateStr}&timezone=Africa/Dar_es_Salaam`;
           const res = await fetch(url, {
-            method: 'GET',
             headers: { 'x-apisports-key': API_KEY }
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -418,33 +611,31 @@
         return;
       }
 
-      // Limit to 10 matches
       const picked = fixtures.slice(0, 10);
-      statusEl.textContent = `✅ Real API — 10 matches | Fetching real team forms...`;
 
-      // Fetch real form for all 10 matches (20 teams) in parallel
-      const formPromises = picked.map(async f => {
+      const results = await Promise.all(picked.map(async f => {
         const [homeForm, awayForm] = await Promise.all([
           getTeamForm(f.teams.home.id),
           getTeamForm(f.teams.away.id)
         ]);
         return { f, homeForm, awayForm };
-      });
+      }));
 
-      const results = await Promise.all(formPromises);
+      loadedMatches = results;
 
-      statusEl.textContent = `✅ Live Data + Real Forms — 10 Matches (EAT)`;
+      statusEl.textContent = `✅ 10 Real Matches | Tap any match for Table & Form (EAT)`;
 
       const motd = results[0];
       const rest = results.slice(1);
 
-      let html = renderMotdCard(motd.f, motd.homeForm, motd.awayForm);
+      let html = renderMotdCard(motd.f, motd.homeForm, motd.awayForm, 0);
       html += `<h2 class="section-title">MonsterX Predictions & Football Stats</h2>`;
 
       if (rest.length > 0) {
         html += `<div class="league-group">`;
-        rest.forEach(item => {
-          html += renderMatchCard(item.f, item.homeForm, item.awayForm);
+        rest.forEach((item, idx) => {
+          // index in loadedMatches is idx + 1
+          html += renderMatchCard(item.f, item.homeForm, item.awayForm, idx + 1);
         });
         html += `</div>`;
       }
