@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MonsterX - Soccer Predictions & Stats (EAT)</title>
+  <title>MonsterX - Real Fixtures & Team Form (EAT)</title>
   <style>
     :root {
       --navy: #111827;
@@ -80,11 +80,13 @@
     .team-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
     .team-name { font-weight: 700; font-size: 14px; color: #111; text-align: center; }
     .team-logo { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #ddd; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #fafafa; }
-    .form-row { display: flex; gap: 4px; }
+    .form-row { display: flex; gap: 4px; min-height: 18px; }
     .form-dot { width: 18px; height: 18px; border-radius: 50%; color: white; font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center; }
     .form-W { background-color: var(--green); }
     .form-D { background-color: #f59e0b; }
     .form-L { background-color: var(--red); }
+    .form-loading { width: 18px; height: 18px; border-radius: 50%; background: #ddd; animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100% { opacity: 0.4; } 50% { opacity: 1; } }
 
     .score-box { background: #e5e7eb; padding: 6px 12px; border-radius: 8px; font-weight: 700; font-size: 14px; color: #222; margin: 0 6px; white-space: nowrap; }
 
@@ -102,11 +104,7 @@
     .league-header { text-align: center; color: #555; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
     .match-card { background: white; border-radius: 12px; padding: 12px 10px; margin-bottom: 10px; }
     .match-card:last-child { margin-bottom: 0; }
-
-    .card-time {
-      text-align: center; font-size: 11px; font-weight: 700;
-      color: #7c3aed; margin-bottom: 8px;
-    }
+    .card-time { text-align: center; font-size: 11px; font-weight: 700; color: #7c3aed; margin-bottom: 8px; }
 
     .sub-labels { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; text-align: center; font-size: 11px; font-weight: 700; color: #777; margin-bottom: 6px; }
     .odds-box.light { background: #f9fafb; }
@@ -157,7 +155,7 @@
 
   <script>
     // ==========================================
-    // 1. API-FOOTBALL v3 CONFIG (EAT Timezone)
+    // 1. API-FOOTBALL v3 CONFIG
     // ==========================================
     const API_HOST = "https://v3.football.api-sports.io";
     const API_KEY = "9a67298858604934f4d4a493d68c9f51";
@@ -165,9 +163,10 @@
     let currentDate = new Date();
     let selectedTab = 'today';
 
-    // Format date as YYYY-MM-DD in East Africa Time
+    // Cache to save API quota
+    const CACHE_PREFIX = "monsterx_cache_";
+
     function getEATDateString(date) {
-      // Shift to UTC+3
       const eat = new Date(date.getTime() + (3 * 60 * 60 * 1000));
       return eat.toISOString().split('T')[0];
     }
@@ -194,48 +193,93 @@
       fetchFixtures();
     }
 
-    // Convert ISO timestamp to EAT (UTC+3) "HH:MM EAT"
     function formatEATTime(isoString) {
       if (!isoString) return "Time TBD";
       const date = new Date(isoString);
-      // Add 3 hours for East Africa Time (UTC+3)
       const eat = new Date(date.getTime() + (3 * 60 * 60 * 1000));
       const hours = String(eat.getUTCHours()).padStart(2, '0');
       const mins = String(eat.getUTCMinutes()).padStart(2, '0');
       return `🕒 ${hours}:${mins} EAT`;
     }
 
-    function generateForm(seed) {
-      const options = ['W', 'D', 'L'];
-      const arr = [];
-      let num = seed || 7;
-      for (let i = 0; i < 5; i++) {
-        num = (num * 9301 + 49297) % 233280;
-        const idx = Math.floor((num / 233280) * 3);
-        arr.push(options[idx]);
+    // ==========================================
+    // REAL TEAM FORM FETCHER (last 5 matches)
+    // ==========================================
+    async function getTeamForm(teamId) {
+      const cacheKey = `${CACHE_PREFIX}form_${teamId}_${getEATDateString(currentDate)}`;
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) {
+        try { return JSON.parse(cached); } catch (e) {}
       }
-      return arr;
+
+      try {
+        const url = `${API_HOST}/fixtures?team=${teamId}&last=5&timezone=Africa/Dar_es_Salaam`;
+        const res = await fetch(url, {
+          method: 'GET',
+          headers: { 'x-apisports-key': API_KEY }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const fixtures = json.response || [];
+
+        // Determine W / D / L from team's perspective
+        const form = fixtures.map(f => {
+          const homeId = f.teams.home.id;
+          const homeGoals = f.goals.home;
+          const awayGoals = f.goals.away;
+          if (homeGoals === null || awayGoals === null) return null;
+
+          if (teamId === homeId) {
+            if (homeGoals > awayGoals) return "W";
+            if (homeGoals < awayGoals) return "L";
+            return "D";
+          } else {
+            if (awayGoals > homeGoals) return "W";
+            if (awayGoals < homeGoals) return "L";
+            return "D";
+          }
+        }).filter(Boolean);
+
+        // Reverse so oldest -> newest or keep newest first; we'll reverse to show chronological
+        const ordered = form.reverse().slice(-5);
+
+        localStorage.setItem(cacheKey, JSON.stringify(ordered));
+        return ordered;
+      } catch (err) {
+        console.error("Form fetch error for team", teamId, err);
+        return [];
+      }
     }
 
     function renderForm(formArray) {
+      if (!formArray || formArray.length === 0) {
+        return `<span class="form-loading"></span><span class="form-loading"></span><span class="form-loading"></span><span class="form-loading"></span><span class="form-loading"></span>`;
+      }
       return formArray.map(item => `<span class="form-dot form-${item}">${item}</span>`).join('');
     }
 
-    function generatePrediction(homeOdd, awayOdd) {
-      const h = parseFloat(homeOdd) || 2.0;
-      const a = parseFloat(awayOdd) || 2.0;
-      let x2 = "X";
-      if (h < 1.6) x2 = "1";
-      else if (h < 2.1) x2 = "1X";
-      else if (a < 1.6) x2 = "2";
-      else if (a < 2.1) x2 = "X2";
+    // ==========================================
+    // PREDICTION ENGINE (based on form + odds)
+    // ==========================================
+    function generatePrediction(homeForm, awayForm, homeOdd, awayOdd) {
+      const countPts = (arr) => arr.reduce((acc, v) => acc + (v === 'W' ? 3 : v === 'D' ? 1 : 0), 0);
+      const hPts = countPts(homeForm) + 2; // slight home advantage
+      const aPts = countPts(awayForm);
 
-      const goals = (h < 1.8 || a < 1.8) ? "O" : "U";
+      let x2 = "X";
+      if (hPts - aPts >= 4) x2 = "1";
+      else if (hPts - aPts >= 2) x2 = "1X";
+      else if (aPts - hPts >= 4) x2 = "2";
+      else if (aPts - hPts >= 2) x2 = "X2";
+
+      const avgGoalsEstimate = (hPts + aPts) / 10;
+      const goals = avgGoalsEstimate > 1.15 ? "O" : "U";
+
       let score = "1 - 1";
-      if (h < 1.5) score = "2 - 0";
-      else if (h < 2.0) score = "2 - 1";
-      else if (a < 1.5) score = "0 - 2";
-      else if (a < 2.0) score = "1 - 2";
+      if (x2 === "1") score = "2 - 0";
+      else if (x2 === "1X") score = "2 - 1";
+      else if (x2 === "2") score = "0 - 2";
+      else if (x2 === "X2") score = "1 - 2";
 
       return { x2, goals, score };
     }
@@ -249,10 +293,8 @@
       return "VS";
     }
 
-    function renderMotdCard(f) {
-      const homeForm = generateForm(f.fixture.id + 3);
-      const awayForm = generateForm(f.fixture.id + 9);
-      const pred = generatePrediction(f.odds?.home, f.odds?.away);
+    function renderMotdCard(f, homeForm, awayForm) {
+      const pred = generatePrediction(homeForm, awayForm, f.odds?.home, f.odds?.away);
       const kickoff = formatEATTime(f.fixture.date);
 
       return `
@@ -291,10 +333,8 @@
       `;
     }
 
-    function renderMatchCard(f) {
-      const homeForm = generateForm(f.fixture.id + 5);
-      const awayForm = generateForm(f.fixture.id + 11);
-      const pred = generatePrediction(f.odds?.home, f.odds?.away);
+    function renderMatchCard(f, homeForm, awayForm) {
+      const pred = generatePrediction(homeForm, awayForm, f.odds?.home, f.odds?.away);
       const kickoff = formatEATTime(f.fixture.date);
 
       return `
@@ -335,58 +375,85 @@
     async function fetchFixtures() {
       const statusEl = document.getElementById('api-status');
       const container = document.getElementById('match-container');
-      statusEl.textContent = "🔄 Fetching live fixtures in EAT...";
+      statusEl.textContent = "🔄 Loading real fixtures & team form...";
       statusEl.style.background = "#ede9fe";
       statusEl.style.color = "#4c1d95";
 
       const dateStr = getEATDateString(currentDate);
 
-      try {
-        const url = `${API_HOST}/fixtures?date=${dateStr}&timezone=Africa/Dar_es_Salaam`;
-        const res = await fetch(url, {
-          method: 'GET',
-          headers: {
-            'x-apisports-key': API_KEY
-          }
-        });
+      // Check fixture cache
+      const fixtureCacheKey = `${CACHE_PREFIX}fixtures_${dateStr}`;
+      let fixtures = null;
+      const cachedFixtures = localStorage.getItem(fixtureCacheKey);
+      if (cachedFixtures) {
+        try {
+          fixtures = JSON.parse(cachedFixtures);
+          statusEl.textContent = `⚡ Loaded ${fixtures.length} fixtures from cache`;
+        } catch (e) {}
+      }
 
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
-        const fixtures = json.response || [];
-
-        if (fixtures.length === 0) {
-          statusEl.textContent = `⚠️ No fixtures found for ${dateStr} (EAT)`;
-          container.innerHTML = `<div class="league-group"><div class="match-card" style="text-align:center;color:#777;">No matches scheduled for this date.</div></div>`;
+      if (!fixtures) {
+        try {
+          const url = `${API_HOST}/fixtures?date=${dateStr}&timezone=Africa/Dar_es_Salaam`;
+          const res = await fetch(url, {
+            method: 'GET',
+            headers: { 'x-apisports-key': API_KEY }
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const json = await res.json();
+          fixtures = json.response || [];
+          localStorage.setItem(fixtureCacheKey, JSON.stringify(fixtures));
+        } catch (err) {
+          console.error("Fixture fetch error:", err);
+          statusEl.textContent = "⚠️ API Error — Check key or quota";
+          statusEl.style.background = "#fee2e2";
+          statusEl.style.color = "#991b1b";
           return;
         }
-
-        const picked = fixtures.slice(0, 15);
-        statusEl.textContent = `✅ Live API Connected — ${picked.length} fixtures (East Africa Time)`;
-
-        const motd = picked[0];
-        const rest = picked.slice(1);
-
-        let html = renderMotdCard(motd);
-        html += `<h2 class="section-title">MonsterX Predictions & Football Stats</h2>`;
-
-        if (rest.length > 0) {
-          html += `<div class="league-group">`;
-          rest.forEach(f => { html += renderMatchCard(f); });
-          html += `</div>`;
-        }
-
-        container.innerHTML = html;
-
-      } catch (err) {
-        console.error("API-Football Error:", err);
-        statusEl.textContent = "⚠️ API Error — Check key or quota";
-        statusEl.style.background = "#fee2e2";
-        statusEl.style.color = "#991b1b";
       }
+
+      if (fixtures.length === 0) {
+        statusEl.textContent = `⚠️ No fixtures found for ${dateStr} (EAT)`;
+        container.innerHTML = `<div class="league-group"><div class="match-card" style="text-align:center;color:#777;">No matches scheduled for this date.</div></div>`;
+        return;
+      }
+
+      // Limit to 10 matches
+      const picked = fixtures.slice(0, 10);
+      statusEl.textContent = `✅ Real API — 10 matches | Fetching real team forms...`;
+
+      // Fetch real form for all 10 matches (20 teams) in parallel
+      const formPromises = picked.map(async f => {
+        const [homeForm, awayForm] = await Promise.all([
+          getTeamForm(f.teams.home.id),
+          getTeamForm(f.teams.away.id)
+        ]);
+        return { f, homeForm, awayForm };
+      });
+
+      const results = await Promise.all(formPromises);
+
+      statusEl.textContent = `✅ Live Data + Real Forms — 10 Matches (EAT)`;
+
+      const motd = results[0];
+      const rest = results.slice(1);
+
+      let html = renderMotdCard(motd.f, motd.homeForm, motd.awayForm);
+      html += `<h2 class="section-title">MonsterX Predictions & Football Stats</h2>`;
+
+      if (rest.length > 0) {
+        html += `<div class="league-group">`;
+        rest.forEach(item => {
+          html += renderMatchCard(item.f, item.homeForm, item.awayForm);
+        });
+        html += `</div>`;
+      }
+
+      container.innerHTML = html;
     }
 
     updateDateDisplay();
     fetchFixtures();
   </script>
 </body>
-  </html>
+</html>
