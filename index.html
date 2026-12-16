@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MonsterX - Predictions, Tables & Form (EAT)</title>
+  <title>MonsterX - Predictions, Tables, Stats & Form (EAT)</title>
   <style>
     :root {
       --navy: #111827;
@@ -149,7 +149,6 @@
       border-left: 4px solid var(--brand); padding-left: 8px;
     }
 
-    /* Form Breakdown */
     .form-compare {
       display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: center;
     }
@@ -162,20 +161,19 @@
     }
     .momentum-fill { height: 100%; background: var(--green); }
 
-    /* League Table */
     .table-wrap { overflow-x: auto; }
-    table.league-table {
-      width: 100%; border-collapse: collapse; font-size: 12px;
-    }
-    .league-table th {
-      text-align: left; padding: 6px 4px; color: #666; border-bottom: 1px solid #e5e7eb;
-      font-size: 11px;
-    }
-    .league-table td {
-      padding: 7px 4px; border-bottom: 1px solid #f3f4f6;
-    }
+    table.league-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .league-table th { text-align: left; padding: 6px 4px; color: #666; border-bottom: 1px solid #e5e7eb; font-size: 11px; }
+    .league-table td { padding: 7px 4px; border-bottom: 1px solid #f3f4f6; }
     .league-table tr.highlight-home { background: #ede9fe; font-weight: 800; }
     .league-table tr.highlight-away { background: #fce7f3; font-weight: 800; }
+
+    /* STATS BARS */
+    .stat-row { margin-bottom: 10px; }
+    .stat-top { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; margin-bottom: 4px; }
+    .stat-bars { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #e5e7eb; }
+    .bar-home { background: var(--brand); }
+    .bar-away { background: #ec4899; }
 
     .click-hint {
       text-align: center; font-size: 11px; color: #7c3aed;
@@ -237,9 +235,7 @@
 
     let currentDate = new Date();
     let selectedTab = 'today';
-    const CACHE_PREFIX = "monsterx_v3_";
-
-    // Store loaded match data in memory for details view
+    const CACHE_PREFIX = "monsterx_v4_";
     let loadedMatches = [];
 
     function getEATDateString(date) {
@@ -278,40 +274,25 @@
       return `🕒 ${hours}:${mins} EAT`;
     }
 
-    // ==========================================
     // REAL TEAM FORM
-    // ==========================================
     async function getTeamForm(teamId) {
       const cacheKey = `${CACHE_PREFIX}form_${teamId}_${getEATDateString(currentDate)}`;
       const cached = localStorage.getItem(cacheKey);
-      if (cached) {
-        try { return JSON.parse(cached); } catch (e) {}
-      }
+      if (cached) { try { return JSON.parse(cached); } catch (e) {} }
 
       try {
         const url = `${API_HOST}/fixtures?team=${teamId}&last=5&timezone=Africa/Dar_es_Salaam`;
-        const res = await fetch(url, {
-          headers: { 'x-apisports-key': API_KEY }
-        });
+        const res = await fetch(url, { headers: { 'x-apisports-key': API_KEY } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         const fixtures = json.response || [];
 
         const form = fixtures.map(f => {
           const homeId = f.teams.home.id;
-          const homeGoals = f.goals.home;
-          const awayGoals = f.goals.away;
-          if (homeGoals === null || awayGoals === null) return null;
-
-          if (teamId === homeId) {
-            if (homeGoals > awayGoals) return "W";
-            if (homeGoals < awayGoals) return "L";
-            return "D";
-          } else {
-            if (awayGoals > homeGoals) return "W";
-            if (awayGoals < homeGoals) return "L";
-            return "D";
-          }
+          const hg = f.goals.home, ag = f.goals.away;
+          if (hg === null || ag === null) return null;
+          if (teamId === homeId) return hg > ag ? "W" : hg < ag ? "L" : "D";
+          return ag > hg ? "W" : ag < hg ? "L" : "D";
         }).filter(Boolean);
 
         const ordered = form.reverse().slice(-5);
@@ -323,29 +304,42 @@
       }
     }
 
-    // ==========================================
     // REAL LEAGUE STANDINGS
-    // ==========================================
     async function getLeagueStandings(leagueId, season) {
       const cacheKey = `${CACHE_PREFIX}standings_${leagueId}_${season}`;
       const cached = localStorage.getItem(cacheKey);
-      if (cached) {
-        try { return JSON.parse(cached); } catch (e) {}
-      }
+      if (cached) { try { return JSON.parse(cached); } catch (e) {} }
 
       try {
         const url = `${API_HOST}/standings?league=${leagueId}&season=${season}`;
-        const res = await fetch(url, {
-          headers: { 'x-apisports-key': API_KEY }
-        });
+        const res = await fetch(url, { headers: { 'x-apisports-key': API_KEY } });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
-
         const standingsArray = json.response?.[0]?.league?.standings?.[0] || [];
         localStorage.setItem(cacheKey, JSON.stringify(standingsArray));
         return standingsArray;
       } catch (err) {
-        console.error("Standings fetch error:", leagueId, err);
+        console.error("Standings error:", leagueId, err);
+        return [];
+      }
+    }
+
+    // NEW: REAL FIXTURE STATISTICS (/fixtures/statistics?fixture=ID)
+    async function getFixtureStatistics(fixtureId) {
+      const cacheKey = `${CACHE_PREFIX}stats_${fixtureId}`;
+      const cached = localStorage.getItem(cacheKey);
+      if (cached) { try { return JSON.parse(cached); } catch (e) {} }
+
+      try {
+        const url = `${API_HOST}/fixtures/statistics?fixture=${fixtureId}`;
+        const res = await fetch(url, { headers: { 'x-apisports-key': API_KEY } });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        const stats = json.response || [];
+        localStorage.setItem(cacheKey, JSON.stringify(stats));
+        return stats;
+      } catch (err) {
+        console.error("Stats error:", fixtureId, err);
         return [];
       }
     }
@@ -388,8 +382,7 @@
 
     function getScoreOrTime(f) {
       const status = f.fixture.status.short;
-      const liveStatuses = ['1H', 'HT', '2H', 'ET', 'P', 'FT', 'AET', 'PEN'];
-      if (liveStatuses.includes(status)) {
+      if (['1H','HT','2H','ET','P','FT','AET','PEN'].includes(status)) {
         return `${f.goals.home ?? 0} : ${f.goals.away ?? 0}`;
       }
       return "VS";
@@ -418,13 +411,13 @@
                 <div class="form-row">${renderForm(awayForm)}</div>
               </div>
             </div>
-            <div class="pred-label">PREDICTIONS (Tap for Table & Form)</div>
+            <div class="pred-label">PREDICTIONS (Tap for Table, Stats & Form)</div>
             <div class="pred-box">
               <div class="pred-item"><small>1X2</small><strong>${pred.x2}</strong></div>
               <div class="pred-item"><small>Goals</small><strong>${pred.goals}</strong></div>
               <div class="pred-item"><small>Scores</small><strong>${pred.score}</strong></div>
             </div>
-            <div class="click-hint">👆 Tap card to view League Table & Winning Form</div>
+            <div class="click-hint">👆 Tap to view League Table, Stats & Winning Form</div>
           </div>
         </div>
       `;
@@ -460,7 +453,7 @@
     }
 
     // ==========================================
-    // OPEN DETAILS VIEW (League Table + Form)
+    // OPEN DETAILS (Table + Form + Stats)
     // ==========================================
     async function openDetails(index) {
       const item = loadedMatches[index];
@@ -507,6 +500,13 @@
           </div>
         </div>
 
+        <div class="details-section" id="stats-section">
+          <h3>Match Statistics</h3>
+          <div id="stats-body" style="text-align:center;color:#777;font-size:13px;padding:12px;">
+            Loading match statistics...
+          </div>
+        </div>
+
         <div class="details-section" id="standings-section">
           <h3>League Table (${f.league.name})</h3>
           <div id="standings-body" style="text-align:center;color:#777;font-size:13px;padding:12px;">
@@ -515,13 +515,63 @@
         </div>
       `;
 
-      // Fetch standings for this league & season
+      // 1. Fetch Stats + Standings in parallel
       const season = f.league.season || new Date().getFullYear();
-      const standings = await getLeagueStandings(f.league.id, season);
-      const body = document.getElementById('standings-body');
+      const [statsData, standings] = await Promise.all([
+        getFixtureStatistics(f.fixture.id),
+        getLeagueStandings(f.league.id, season)
+      ]);
 
+      // Render Stats
+      const statsBody = document.getElementById('stats-body');
+      if (!statsData || statsData.length < 2) {
+        statsBody.innerHTML = `<span style="color:#777;">Stats will appear once the match kicks off.</span>`;
+      } else {
+        const homeStats = statsData[0].statistics || [];
+        const awayStats = statsData[1].statistics || [];
+
+        const statMap = {};
+        homeStats.forEach(s => { statMap[s.type] = { home: s.value, away: null }; });
+        awayStats.forEach(s => {
+          if (statMap[s.type]) statMap[s.type].away = s.value;
+          else statMap[s.type] = { home: null, away: s.value };
+        });
+
+        const keysToShow = ['Ball Possession', 'Total Shots', 'Shots on Goal', 'Corner Kicks', 'Fouls', 'Yellow Cards', 'Red Cards'];
+        let statsHtml = '';
+
+        keysToShow.forEach(key => {
+          if (!statMap[key]) return;
+          const hValRaw = statMap[key].home;
+          const aValRaw = statMap[key].away;
+          const hNum = parseInt(hValRaw) || 0;
+          const aNum = parseInt(aValRaw) || 0;
+          const total = hNum + aNum || 1;
+          const hPct = Math.round((hNum / total) * 100);
+          const aPct = 100 - hPct;
+
+          statsHtml += `
+            <div class="stat-row">
+              <div class="stat-top">
+                <span>${hValRaw ?? '-'}</span>
+                <span style="color:#666;font-weight:600;">${key}</span>
+                <span>${aValRaw ?? '-'}</span>
+              </div>
+              <div class="stat-bars">
+                <div class="bar-home" style="width:${hPct}%;"></div>
+                <div class="bar-away" style="width:${aPct}%;"></div>
+              </div>
+            </div>
+          `;
+        });
+
+        statsBody.innerHTML = statsHtml || `<span style="color:#777;">No detailed stats available.</span>`;
+      }
+
+      // Render Standings
+      const body = document.getElementById('standings-body');
       if (!standings || standings.length === 0) {
-        body.innerHTML = `<span style="color:#991b1b;">League table not available for this competition/season on free plan.</span>`;
+        body.innerHTML = `<span style="color:#991b1b;">League table not available for this competition/season.</span>`;
         return;
       }
 
@@ -530,14 +580,7 @@
           <table class="league-table">
             <thead>
               <tr>
-                <th>#</th>
-                <th>Team</th>
-                <th>MP</th>
-                <th>W</th>
-                <th>D</th>
-                <th>L</th>
-                <th>GD</th>
-                <th>Pts</th>
+                <th>#</th><th>Team</th><th>MP</th><th>W</th><th>D</th><th>L</th><th>GD</th><th>Pts</th>
               </tr>
             </thead>
             <tbody>
@@ -589,9 +632,7 @@
       if (!fixtures) {
         try {
           const url = `${API_HOST}/fixtures?date=${dateStr}&timezone=Africa/Dar_es_Salaam`;
-          const res = await fetch(url, {
-            headers: { 'x-apisports-key': API_KEY }
-          });
+          const res = await fetch(url, { headers: { 'x-apisports-key': API_KEY } });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const json = await res.json();
           fixtures = json.response || [];
@@ -623,7 +664,7 @@
 
       loadedMatches = results;
 
-      statusEl.textContent = `✅ 10 Real Matches | Tap any match for Table & Form (EAT)`;
+      statusEl.textContent = `✅ 10 Real Matches | Tap any match for Table, Stats & Form (EAT)`;
 
       const motd = results[0];
       const rest = results.slice(1);
@@ -634,7 +675,6 @@
       if (rest.length > 0) {
         html += `<div class="league-group">`;
         rest.forEach((item, idx) => {
-          // index in loadedMatches is idx + 1
           html += renderMatchCard(item.f, item.homeForm, item.awayForm, idx + 1);
         });
         html += `</div>`;
